@@ -161,23 +161,30 @@ private fun SummaryCard(
     Card(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("段记忆", style = MaterialTheme.typography.labelLarge)
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "已记录 $total 个 /24 · 整段复扫 $solidCount 个 · 将跳过 $skippedCount 个",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                }
+                Text("段记忆", style = MaterialTheme.typography.labelLarge)
+                Spacer(Modifier.weight(1f))
                 if (total > 0) {
                     TextButton(onClick = onClear) { Text("清空") }
                 }
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
-                "连续两次 403 判定为受限段（整段不服务该域名），整段复扫零命中同样跳过。" +
-                    if (restrictedCount > 0) " 当前受限段 $restrictedCount 个。" else "",
+                "已记录 $total 个 /24",
+                style = MaterialTheme.typography.titleMedium
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "整段复扫 $solidCount 个 · 将跳过 $skippedCount 个",
                 style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                buildString {
+                    append("连续两次 403 判定为受限段（整段不服务该域名），整段复扫零命中同样跳过。")
+                    if (restrictedCount > 0) append(" 当前受限段 $restrictedCount 个。")
+                },
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -272,6 +279,8 @@ private fun SegmentRow(stat: SegmentStat) {
     val ratePct = (stat.rate * 100).toInt()
     val accent = when {
         stat.skipped -> MaterialTheme.colorScheme.error
+        // 单次抽样的命中率没有统计意义，弱化显示，避免与整段复扫的段视觉等权
+        !stat.solid -> MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
         ratePct >= 90 -> MaterialTheme.colorScheme.primary
         ratePct >= 50 -> MaterialTheme.colorScheme.tertiary
         else -> MaterialTheme.colorScheme.outline
@@ -302,6 +311,7 @@ private fun SegmentRow(stat: SegmentStat) {
                 buildString {
                     append("${stat.ok}/${stat.probes} 命中")
                     if (stat.blocked > 0) append(" · 403×${stat.blocked}")
+                    if (!stat.solid) append(" · 样本不足")
                     append(" · ${formatTime(stat.updatedAt)}")
                 },
                 style = MaterialTheme.typography.labelSmall,
