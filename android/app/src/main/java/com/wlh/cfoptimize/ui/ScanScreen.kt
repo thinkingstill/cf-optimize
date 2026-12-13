@@ -59,7 +59,8 @@ fun ScanScreen(
     onStart: (String, ScanConfig) -> Unit,
     onCancel: () -> Unit,
     onCopy: (String) -> Unit,
-    onDismissMessage: () -> Unit
+    onDismissMessage: () -> Unit,
+    onResetSegments: () -> Unit
 ) {
     var showSheet by remember { mutableStateOf(false) }
     var sortMode by rememberSaveable { mutableStateOf(SortMode.TLS) }
@@ -118,7 +119,12 @@ fun ScanScreen(
                         item { StatsHeader(state) }
                     }
                     itemsIndexed(list, key = { _, item -> item.ip }) { index, item ->
-                        ResultRow(index + 1, item, onCopy)
+                        ResultRow(
+                            index = index + 1,
+                            item = item,
+                            onCopy = onCopy,
+                            isSeed = item.ip in state.seedIps
+                        )
                         HorizontalDivider(
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
                         )
@@ -151,6 +157,10 @@ fun ScanScreen(
             onStart = { domain, cfg ->
                 showSheet = false
                 onStart(domain, cfg)
+            },
+            onResetSegments = {
+                showSheet = false
+                onResetSegments()
             }
         )
     }
@@ -171,7 +181,12 @@ private fun StatsHeader(state: ScanViewModel.UiState) {
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            "TLS 握手时延分布",
+            buildString {
+                if (state.skippedSegments > 0) {
+                    append("已跳过 ${state.skippedSegments} 个历史劣质段 · ")
+                }
+                append("TLS 握手时延分布")
+            },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

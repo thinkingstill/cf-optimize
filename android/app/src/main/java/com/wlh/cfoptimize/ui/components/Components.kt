@@ -38,6 +38,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -142,6 +143,13 @@ fun ProgressPanel(state: ScanViewModel.UiState) {
                     Spacer(Modifier.width(8.dp))
                     NetworkChip(state.networkType)
                 }
+                if (state.stage == 2) {
+                    Text(
+                        "阶段 2/2 · 整段复扫 ${state.focusSegmentsFound} 个优质段",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                }
                 Spacer(Modifier.height(4.dp))
                 Text(
                     "已测 ${state.doneProbes} / ${state.totalProbes}",
@@ -221,7 +229,12 @@ fun BestCard(best: IpResult, onCopy: (String) -> Unit) {
 }
 
 @Composable
-fun ResultRow(index: Int, item: IpResult, onCopy: (String) -> Unit) {
+fun ResultRow(
+    index: Int,
+    item: IpResult,
+    onCopy: (String) -> Unit,
+    isSeed: Boolean = false
+) {
     val usable = item.usable
     val haptic = LocalHapticFeedback.current
     Row(
@@ -253,7 +266,7 @@ fun ResultRow(index: Int, item: IpResult, onCopy: (String) -> Unit) {
             }
             Spacer(Modifier.height(2.dp))
             Text(
-                subtitle(item),
+                subtitle(item, isSeed),
                 style = MaterialTheme.typography.labelSmall,
                 color = if (usable && !item.httpOk) {
                     MaterialTheme.colorScheme.error
@@ -304,7 +317,8 @@ fun CopyGlyph(modifier: Modifier = Modifier, size: Dp = 13.dp) {
     }
 }
 
-private fun subtitle(item: IpResult): String {
+private fun subtitle(item: IpResult, isSeed: Boolean): String {
+    val prefix = if (isSeed) "DNS 保底 · " else ""
     if (!item.usable) {
         val kind = when (item.failure) {
             FailureKind.TIMEOUT -> "超时"
@@ -312,11 +326,12 @@ private fun subtitle(item: IpResult): String {
             FailureKind.TLS -> "TLS 失败"
             else -> "失败"
         }
-        return "$kind · ${item.attempts} 次"
+        return "$prefix$kind · ${item.attempts} 次"
     }
     val code = item.httpCode?.let { "HTTP $it" } ?: "—"
     val suffix = if (!item.httpOk) " · 不服务此域名" else ""
-    return "TCP ${formatMs(item.avgTcpMs)} ms · 丢包 ${formatPercent(item.lossPct)}% · $code$suffix"
+    return "$prefix" + "TCP ${formatMs(item.avgTcpMs)} ms · " +
+        "丢包 ${formatPercent(item.lossPct)}% · $code$suffix"
 }
 
 @Composable
@@ -378,6 +393,14 @@ fun ConfigCard(state: ScanViewModel.UiState, onEdit: () -> Unit) {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (state.config.focusSegments > 0) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "阶段二整段复扫 ${state.config.focusSegments} 个优质段",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.tertiary
+                        )
+                    }
                 }
                 Text(
                     "修改",
@@ -395,7 +418,8 @@ fun ParamSheet(
     config: ScanConfig,
     networkType: String,
     onDismiss: () -> Unit,
-    onStart: (String, ScanConfig) -> Unit
+    onStart: (String, ScanConfig) -> Unit,
+    onResetSegments: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
@@ -404,6 +428,8 @@ fun ParamSheet(
     var repeat by remember { mutableIntStateOf(config.repeat) }
     var concurrency by remember { mutableFloatStateOf(config.concurrency.toFloat()) }
     var timeoutSec by remember { mutableFloatStateOf(config.timeoutMs / 1000f) }
+    var focusSegments by remember { mutableIntStateOf(config.focusSegments) }
+    var skipBadSegments by remember { mutableStateOf(config.skipBadSegments) }
 
     val sample = sampleText.toIntOrNull()
         ?.coerceIn(ScanConfig.SAMPLE_MIN, ScanConfig.SAMPLE_MAX)
@@ -480,6 +506,52 @@ fun ParamSheet(
 
             Spacer(Modifier.height(20.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("聚焦段数", style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.weight(1f))
+                Text(
+                    if (focusSegments == 0) "关闭" else "$focusSegments 段",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = NumberStyle.fontFamily
+                    ),
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                ScanConfig.FOCUS_OPTIONS.forEachIndexed { index, value ->
+                    SegmentedButton(
+                        selected = focusSegments == value,
+                        onClick = { focusSegments = value },
+                        shape = SegmentedButtonDefaults.itemShape(
+                            index = index,
+                            count = ScanConfig.FOCUS_OPTIONS.size
+                        ),
+                        label = { Text(if (value == 0) "关闭" else "$value") }
+                    )
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "阶段一把表现最好的 N 个 /24 整段复扫（每段 253 个 IP），命中率更高；关闭则只跑阶段一",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(Modifier.height(16.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("跳过历史劣质段", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "累计 20 次探测都没有可用主机的 /24 不再参与抽样",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(checked = skipBadSegments, onCheckedChange = { skipBadSegments = it })
+            }
+
+            Spacer(Modifier.height(20.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("并发数", style = MaterialTheme.typography.titleSmall)
                 Spacer(Modifier.weight(1f))
                 Text(
@@ -539,7 +611,9 @@ fun ParamSheet(
                             sample = sample,
                             repeat = repeat,
                             concurrency = concurrency.toInt(),
-                            timeoutMs = (timeoutSec * 1000).toInt()
+                            timeoutMs = (timeoutSec * 1000).toInt(),
+                            focusSegments = focusSegments,
+                            skipBadSegments = skipBadSegments
                         )
                     )
                 },
@@ -548,6 +622,11 @@ fun ParamSheet(
                     .fillMaxWidth()
                     .height(52.dp)
             ) { Text("开始优选") }
+
+            TextButton(
+                onClick = onResetSegments,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("重置段记忆") }
         }
     }
 }

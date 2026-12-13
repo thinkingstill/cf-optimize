@@ -145,7 +145,8 @@ private fun AppRoot() {
                         onStart = { domain, cfg -> scanVm.start(domain, cfg) },
                         onCancel = { scanVm.cancel() },
                         onCopy = handleCopy,
-                        onDismissMessage = { scanVm.dismissMessages() }
+                        onDismissMessage = { scanVm.dismissMessages() },
+                        onResetSegments = { scanVm.resetSegmentMemory() }
                     )
                 } else {
                     HistoryScreen(

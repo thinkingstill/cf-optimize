@@ -4,6 +4,7 @@ import com.wlh.cfoptimize.core.FailureKind
 import com.wlh.cfoptimize.core.Ip
 import com.wlh.cfoptimize.core.IpResult
 import com.wlh.cfoptimize.core.ResultOrder
+import com.wlh.cfoptimize.core.Segments
 import com.wlh.cfoptimize.data.IpSnapshot
 import com.wlh.cfoptimize.data.RunRecord
 import com.wlh.cfoptimize.data.aggregate
@@ -122,6 +123,49 @@ class CoreTest {
         val normal = IpResult("2.2.2.2", 3, 3, 100.0, 400.0, 200, null)
         val sorted = listOf(forbidden, normal).sortedWith(ResultOrder).map { it.ip }
         assertEquals(listOf("2.2.2.2", "1.1.1.1"), sorted)
+    }
+
+    @Test
+    fun baseOfGroupsBySlash24() {
+        assertEquals("104.21.6.0", Segments.baseOf("104.21.6.203"))
+        assertEquals("104.21.6.0", Segments.baseOf("104.21.6.1"))
+        assertEquals("", Segments.baseOf("not-an-ip"))
+    }
+
+    @Test
+    fun expand24CoversHostsOnly() {
+        val hosts = Segments.expand24("104.21.6.0")
+        assertEquals(253, hosts.size)
+        assertEquals("104.21.6.2", hosts.first())
+        assertEquals("104.21.6.254", hosts.last())
+        assertTrue(!hosts.contains("104.21.6.0"))
+        assertTrue(!hosts.contains("104.21.6.255"))
+    }
+
+    @Test
+    fun pickTopTakesDistinctSegmentsAndSkipsForbidden() {
+        val slowOk = IpResult("104.21.6.10", 1, 1, 100.0, 300.0, 200, null)
+        val fastOk = IpResult("104.21.6.20", 1, 1, 100.0, 200.0, 200, null)
+        val otherOk = IpResult("172.67.135.5", 1, 1, 100.0, 250.0, 200, null)
+        val fastest403 = IpResult("162.159.13.9", 1, 1, 100.0, 100.0, 403, null)
+
+        val segments = Segments.pickTop(listOf(slowOk, fastOk, otherOk, fastest403), 2)
+
+        assertEquals(listOf("104.21.6.0", "172.67.135.0"), segments)
+    }
+
+    @Test
+    fun pickTopFallsBackToUsableWhenNoneIsNormal() {
+        val only403 = IpResult("162.159.13.9", 1, 1, 100.0, 100.0, 403, null)
+        assertEquals(listOf("162.159.13.0"), Segments.pickTop(listOf(only403), 3))
+    }
+
+    @Test
+    fun lowQualityNeedsEnoughSamples() {
+        assertTrue(!Segments.isLowQuality(19, 0))
+        assertTrue(Segments.isLowQuality(20, 0))
+        assertTrue(!Segments.isLowQuality(500, 1))
+        assertTrue(!Segments.isLowQuality(0, 0))
     }
 
     @Test

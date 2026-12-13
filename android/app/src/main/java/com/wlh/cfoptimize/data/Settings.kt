@@ -19,7 +19,11 @@ data class ScanConfig(
     val sample: Int = 1000,
     val repeat: Int = 3,
     val concurrency: Int = 100,
-    val timeoutMs: Int = 4000
+    val timeoutMs: Int = 4000,
+    /** 阶段二整段复扫的 /24 个数，0 表示关闭聚焦 */
+    val focusSegments: Int = 3,
+    /** 跳过历史上反复证实没有可用主机的 /24 */
+    val skipBadSegments: Boolean = true
 ) {
     companion object {
         const val SAMPLE_MIN = 50
@@ -30,6 +34,7 @@ data class ScanConfig(
         const val CONCURRENCY_MAX = 300
         const val TIMEOUT_MIN = 2000
         const val TIMEOUT_MAX = 8000
+        val FOCUS_OPTIONS = listOf(0, 2, 3, 5)
 
         /** 实测有效率约 34%，用于参数面板的预期提示。 */
         const val EXPECTED_VALID_RATIO = 0.34
@@ -44,6 +49,8 @@ class Settings(private val context: Context) {
         val REPEAT = intPreferencesKey("repeat")
         val CONCURRENCY = intPreferencesKey("concurrency")
         val TIMEOUT = intPreferencesKey("timeout")
+        val FOCUS = intPreferencesKey("focus_segments")
+        val SKIP_BAD = booleanPreferencesKey("skip_bad_segments")
         val PENDING = booleanPreferencesKey("pending_scan")
     }
 
@@ -54,7 +61,9 @@ class Settings(private val context: Context) {
             sample = p[Keys.SAMPLE] ?: defaults.sample,
             repeat = p[Keys.REPEAT] ?: defaults.repeat,
             concurrency = p[Keys.CONCURRENCY] ?: defaults.concurrency,
-            timeoutMs = p[Keys.TIMEOUT] ?: defaults.timeoutMs
+            timeoutMs = p[Keys.TIMEOUT] ?: defaults.timeoutMs,
+            focusSegments = p[Keys.FOCUS] ?: defaults.focusSegments,
+            skipBadSegments = p[Keys.SKIP_BAD] ?: defaults.skipBadSegments
         )
     }
 
@@ -65,6 +74,8 @@ class Settings(private val context: Context) {
             p[Keys.REPEAT] = config.repeat
             p[Keys.CONCURRENCY] = config.concurrency
             p[Keys.TIMEOUT] = config.timeoutMs
+            p[Keys.FOCUS] = config.focusSegments
+            p[Keys.SKIP_BAD] = config.skipBadSegments
         }
     }
 

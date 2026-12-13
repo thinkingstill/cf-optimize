@@ -7,11 +7,15 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.wlh.cfoptimize.core.Ip
 import com.wlh.cfoptimize.core.IpResult
+import com.wlh.cfoptimize.core.ResultOrder
+import com.wlh.cfoptimize.core.Segments
 import com.wlh.cfoptimize.data.HistoryStore
 import com.wlh.cfoptimize.data.IpSnapshot
 import com.wlh.cfoptimize.data.RunRecord
 import com.wlh.cfoptimize.data.ScanConfig
+import com.wlh.cfoptimize.data.SegmentStore
 import com.wlh.cfoptimize.data.Settings
+import com.wlh.cfoptimize.net.DnsSeed
 import com.wlh.cfoptimize.net.RangeFetcher
 import com.wlh.cfoptimize.net.ScanEngine
 import com.wlh.cfoptimize.net.ScanEvent
@@ -49,7 +53,12 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
         val error: String? = null,
         val notice: String? = null,
         val historyCount: Int = 0,
-        val best: IpResult? = null
+        val best: IpResult? = null,
+        /** 0=未开始，1=全池粗扫，2=优质段整段复扫 */
+        val stage: Int = 0,
+        val focusSegmentsFound: Int = 0,
+        val seedIps: Set<String> = emptySet(),
+        val skippedSegments: Int = 0
     ) {
         val running: Boolean
             get() = phase == Phase.FETCHING || phase == Phase.SAMPLING ||
@@ -74,7 +83,7 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
                 Phase.IDLE -> "待开始"
                 Phase.FETCHING -> "获取网段"
                 Phase.SAMPLING -> "生成候选"
-                Phase.SCANNING -> "并发探测"
+                Phase.SCANNING -> if (stage == 2) "聚焦复扫" else "并发探测"
                 Phase.FINALIZING -> "汇总结果"
                 Phase.DONE -> "已完成"
                 Phase.CANCELLED -> "已取消"
@@ -84,6 +93,7 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
 
     private val settings = Settings(app)
     private val history = HistoryStore.get(app)
+    private val segmentStore = SegmentStore.get(app)
     private val fetcher = RangeFetcher(app)
 
     val items: SnapshotStateList<IpResult> = mutableStateListOf()
@@ -99,7 +109,10 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
             _state.update {
                 it.copy(config = config, networkType = Net.type(getApplication()))
             }
-            withContext(Dispatchers.IO) { history.load() }
+            withContext(Dispatchers.IO) {
+                history.load()
+                segmentStore.load()
+            }
             if (settings.pending()) {
                 settings.setPending(false)
                 _state.update { it.copy(notice = "上次扫描被系统中断，结果未保存") }
@@ -132,6 +145,13 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(error = null, notice = null) }
     }
 
+    fun resetSegmentMemory() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { segmentStore.clear() }
+            _state.update { it.copy(notice = "已清空段记忆，下次扫描会重新覆盖全部网段") }
+        }
+    }
+
     fun start(rawDomain: String, config: ScanConfig) {
         if (job?.isActive == true) return
         val domain = normalizeDomain(rawDomain)
@@ -155,6 +175,10 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
                 testedIps = 0,
                 sorted = emptyList(),
                 best = null,
+                stage = 0,
+                focusSegmentsFound = 0,
+                seedIps = emptySet(),
+                skippedSegments = 0,
                 networkType = Net.type(getApplication())
             )
         }
@@ -163,6 +187,7 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 settings.save(cfg)
                 settings.setPending(true)
+                val startedAt = System.currentTimeMillis()
 
                 val ranges = fetcher.fetch()
                 if (ranges.ranges.isEmpty()) {
@@ -171,43 +196,99 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 _state.update { it.copy(phase = Phase.SAMPLING, rangesSource = ranges.source) }
 
+                // 保底：域名当前解析到的 IP 先测，保证至少有几个确定可用的结果
+                val seeds = runCatching { DnsSeed.resolve(domain) }.getOrDefault(emptyList())
+
                 val blocks = Ip.expandSlash24(ranges.ranges)
-                val candidates = withContext(Dispatchers.Default) {
-                    Ip.sampleBlocks(blocks, cfg.sample, Random.Default)
+                val lowQuality = if (cfg.skipBadSegments) {
+                    withContext(Dispatchers.IO) { segmentStore.lowQualitySegments() }
+                } else {
+                    emptySet()
                 }
-                if (candidates.isEmpty()) {
+                val allBlocks = blocks.toList()
+                val pool = allBlocks.filter { Ip.format(it) !in lowQuality }.ifEmpty { allBlocks }
+
+                val sampled = withContext(Dispatchers.Default) {
+                    Ip.sampleBlocks(pool.toLongArray(), cfg.sample, Random.Default)
+                }
+                val firstStage = (seeds + sampled).distinct()
+                if (firstStage.isEmpty()) {
                     fail("没有生成候选 IP")
                     return@launch
                 }
 
-                _state.update { it.copy(phase = Phase.SCANNING, totalProbes = candidates.size * cfg.repeat) }
+                _state.update {
+                    it.copy(
+                        phase = Phase.SCANNING,
+                        stage = 1,
+                        seedIps = seeds.toSet(),
+                        skippedSegments = allBlocks.size - pool.size,
+                        totalProbes = firstStage.size * cfg.repeat,
+                        testedIps = firstStage.size
+                    )
+                }
 
-                val engine = ScanEngine(domain, cfg.repeat, cfg.concurrency, cfg.timeoutMs)
-                var sorted: List<IpResult> = emptyList()
-                engine.scan(candidates).collect { event ->
-                    when (event) {
-                        is ScanEvent.Started -> _state.update {
-                            it.copy(totalProbes = event.totalProbes, testedIps = event.totalIps)
+                val results = LinkedHashMap<String, IpResult>()
+                var doneBase = 0
+                var totalBase = 0
+                var valid = 0
+                var zeroLoss = 0
+
+                suspend fun consume(candidates: List<String>, stage: Int) {
+                    if (candidates.isEmpty()) return
+                    val engine = ScanEngine(domain, cfg.repeat, cfg.concurrency, cfg.timeoutMs)
+                    engine.scan(candidates).collect { event ->
+                        when (event) {
+                            is ScanEvent.Started -> Unit
+                            is ScanEvent.Progress -> _state.update {
+                                it.copy(
+                                    stage = stage,
+                                    doneProbes = doneBase + event.done,
+                                    totalProbes = totalBase + event.total,
+                                    elapsedMs = System.currentTimeMillis() - startedAt
+                                )
+                            }
+
+                            is ScanEvent.Item -> {
+                                results[event.result.ip] = event.result
+                                if (event.result.usable) valid++
+                                if (event.result.zeroLoss) zeroLoss++
+                                items.add(event.result)
+                                _state.update { it.copy(validCount = valid, zeroLossCount = zeroLoss) }
+                            }
+
+                            is ScanEvent.Finished -> Unit
                         }
+                    }
+                    doneBase += candidates.size * cfg.repeat
+                    totalBase += candidates.size * cfg.repeat
+                }
 
-                        is ScanEvent.Progress -> _state.update {
-                            it.copy(
-                                doneProbes = event.done,
-                                totalProbes = event.total,
-                                validCount = event.valid,
-                                zeroLossCount = event.zeroLoss,
-                                elapsedMs = event.elapsedMs
-                            )
-                        }
+                consume(firstStage, 1)
 
-                        is ScanEvent.Item -> items.add(event.result)
-
-                        is ScanEvent.Finished -> sorted = event.sorted
+                // 阶段二：把阶段一里表现最好的几个 /24 整段复扫
+                if (cfg.focusSegments > 0) {
+                    val topSegments = Segments.pickTop(results.values.toList(), cfg.focusSegments)
+                    val seen = results.keys + firstStage
+                    val extra = topSegments
+                        .flatMap { Segments.expand24(it) }
+                        .filter { it !in seen }
+                        .distinct()
+                    if (extra.isNotEmpty()) {
+                        _state.update { it.copy(stage = 2, focusSegmentsFound = topSegments.size) }
+                        consume(extra, 2)
                     }
                 }
 
+                // 记录每个 /24 的实际质量，供下次跳过劣质段
+                val batch = results.values
+                    .groupBy { Segments.baseOf(it.ip) }
+                    .filterKeys { it.isNotEmpty() }
+                    .mapValues { (_, list) -> list.size to list.count { it.httpOk } }
+                withContext(Dispatchers.IO) { segmentStore.record(batch) }
+
                 _state.update { it.copy(phase = Phase.FINALIZING) }
-                complete(sorted, cfg, candidates.size)
+                complete(results.values.sortedWith(ResultOrder), cfg, results.size)
             } catch (e: CancellationException) {
                 withContext(NonCancellable) { settings.setPending(false) }
                 _state.update { it.copy(phase = Phase.CANCELLED, notice = "已取消，本次结果不写入历史") }
