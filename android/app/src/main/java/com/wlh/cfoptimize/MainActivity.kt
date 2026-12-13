@@ -50,6 +50,8 @@ import com.wlh.cfoptimize.ui.HistoryViewModel
 import com.wlh.cfoptimize.ui.Phase
 import com.wlh.cfoptimize.ui.ScanScreen
 import com.wlh.cfoptimize.ui.ScanViewModel
+import com.wlh.cfoptimize.ui.SegmentScreen
+import com.wlh.cfoptimize.ui.SegmentViewModel
 import com.wlh.cfoptimize.ui.components.CopyToast
 import com.wlh.cfoptimize.ui.components.NetworkChip
 import com.wlh.cfoptimize.ui.theme.CfTheme
@@ -74,10 +76,12 @@ private fun AppRoot() {
     val context = LocalContext.current
     val scanVm: ScanViewModel = viewModel()
     val historyVm: HistoryViewModel = viewModel()
+    val segmentVm: SegmentViewModel = viewModel()
 
     val state by scanVm.state.collectAsStateWithLifecycle()
     val records by historyVm.records.collectAsStateWithLifecycle()
     val stats by historyVm.stats.collectAsStateWithLifecycle()
+    val segments by segmentVm.segments.collectAsStateWithLifecycle()
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showExport by remember { mutableStateOf(false) }
@@ -148,13 +152,18 @@ private fun AppRoot() {
                         onDismissMessage = { scanVm.dismissMessages() },
                         onResetSegments = { scanVm.resetSegmentMemory() }
                     )
-                } else {
+                } else if (tab == 1) {
                     HistoryScreen(
                         records = records,
                         stats = stats,
                         onDelete = { historyVm.delete(it) },
                         onClear = { historyVm.clear() },
                         onCopy = handleCopy
+                    )
+                } else {
+                    SegmentScreen(
+                        segments = segments,
+                        onClear = { segmentVm.clear() }
                     )
                 }
             }
@@ -223,11 +232,11 @@ private fun Tabs(selected: Int, onSelect: (Int) -> Unit) {
     SingleChoiceSegmentedButtonRow(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp)
     ) {
-        listOf("扫描", "历史").forEachIndexed { index, label ->
+        listOf("扫描", "历史", "段").forEachIndexed { index, label ->
             SegmentedButton(
                 selected = selected == index,
                 onClick = { onSelect(index) },
-                shape = SegmentedButtonDefaults.itemShape(index, 2),
+                shape = SegmentedButtonDefaults.itemShape(index, 3),
                 label = { Text(label) }
             )
         }

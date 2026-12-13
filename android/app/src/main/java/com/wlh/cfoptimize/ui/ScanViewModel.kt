@@ -13,6 +13,7 @@ import com.wlh.cfoptimize.data.HistoryStore
 import com.wlh.cfoptimize.data.IpSnapshot
 import com.wlh.cfoptimize.data.RunRecord
 import com.wlh.cfoptimize.data.ScanConfig
+import com.wlh.cfoptimize.data.SegmentDelta
 import com.wlh.cfoptimize.data.SegmentStore
 import com.wlh.cfoptimize.data.Settings
 import com.wlh.cfoptimize.net.DnsSeed
@@ -201,7 +202,7 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
 
                 val blocks = Ip.expandSlash24(ranges.ranges)
                 val lowQuality = if (cfg.skipBadSegments) {
-                    withContext(Dispatchers.IO) { segmentStore.lowQualitySegments() }
+                    withContext(Dispatchers.IO) { segmentStore.skipSegments() }
                 } else {
                     emptySet()
                 }
@@ -280,11 +281,17 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
 
-                // 记录每个 /24 的实际质量，供下次跳过劣质段
+                // 记录每个 /24 的实际质量，供下次跳过受限段
                 val batch = results.values
                     .groupBy { Segments.baseOf(it.ip) }
                     .filterKeys { it.isNotEmpty() }
-                    .mapValues { (_, list) -> list.size to list.count { it.httpOk } }
+                    .mapValues { (_, list) ->
+                        SegmentDelta(
+                            probes = list.size,
+                            ok = list.count { it.httpOk },
+                            blocked = list.count { it.httpCode == 403 }
+                        )
+                    }
                 withContext(Dispatchers.IO) { segmentStore.record(batch) }
 
                 _state.update { it.copy(phase = Phase.FINALIZING) }

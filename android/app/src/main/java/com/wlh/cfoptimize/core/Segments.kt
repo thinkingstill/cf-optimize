@@ -40,8 +40,18 @@ object Segments {
     }
 
     /**
-     * 劣质段判定：样本足够且一次都没成功过。
-     * 阈值取 20，避免用一两条证据就把整段永久判死。
+     * 受限段判定：403 是**段级**证据 —— 整个 /24 都不服务该域名（Cloudflare 的 EIV 保护段）。
+     * 只要两次探测都是 403 且从未成功，就足够判定，不需要等 20 次样本。
+     *
+     * 与之相对，超时是**主机级**噪声：某个 /24 内可能只有部分主机位有监听，
+     * 单次超时不能说明整段有问题，所以不参与这里的判定。
      */
-    fun isLowQuality(probes: Int, ok: Int): Boolean = probes >= 20 && ok == 0
+    fun isRestricted(ok: Int, blocked: Int): Boolean = ok == 0 && blocked >= 2
+
+    /**
+     * 是否跳过该段。
+     * 两条满足其一：已判定受限（403 段），或整段复扫过（样本充足）却零命中。
+     */
+    fun shouldSkip(probes: Int, ok: Int, blocked: Int): Boolean =
+        isRestricted(ok, blocked) || (probes >= 20 && ok == 0)
 }
