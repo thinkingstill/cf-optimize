@@ -1,7 +1,7 @@
 # Cloudflare 优选工具
 
-从 Cloudflare 官方 IPv4 网段随机抽样，逐个做 TCP + TLS 握手，按「失败率 → TLS 时延」排序，
-挑出当前网络下最快的边缘 IP。
+从 Cloudflare 官方 IPv4 网段随机抽样，逐个做 TCP + TLS 握手，按「正常响应优先 → 失败率 → TLS 时延」排序，
+挑出当前网络下最快**且真正可用**的边缘 IP。
 
 同一套测量口径，两个交付物：
 
@@ -74,8 +74,10 @@ IP,失败率(%),平均TLS握手(ms),平均TCP连接(ms),成功次数
 3. **计时从请求开始算**。`tcp = connectEnd - callStart`、`tls = secureConnectEnd - callStart`，
    与 curl 的 `time_connect` / `time_appconnect` 语义一致。
 
-成功判定是**TLS 握手完成**，不要求 HTTP 2xx，与脚本一致；但 App 会额外记录状态码，
-用于识别"握手成功却返回 403"的 IP。
+成功判定是**TLS 握手完成**，不要求 HTTP 2xx，与脚本一致；但 App 会额外记录状态码：
+Cloudflare 网段里存在大量「握手成功却返回 403」的 IP（不服务你的域名），
+所以排序把 2xx/3xx 的 IP 排在前面，「最优」也只从正常响应里挑。
+脚本没有这一步，直接取它排第一的 IP 有可能打不开站点。
 
 ## 目录
 

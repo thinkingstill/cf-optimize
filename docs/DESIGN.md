@@ -125,7 +125,7 @@ cf-optimize-android/
 [2] 展开     prefix ≤ 24 的段按 /24 切分 → 当前 15 段 / 1,524,736 地址 → 5,956 个 /24
 [3] 抽样     全量洗牌 → 取前 N 个 /24 → 每块随机主机位 2..254（避开网络/广播地址）
 [4] 探测     每 IP 重复 R 次，独立 TCP+TLS 握手，记录 tcp/tls/失败类型
-[5] 聚合     失败率 = (R-成功)/R；TLS/TCP 取成功样本均值；排序 (失败率↑, TLS↑)
+[5] 聚合     失败率 = (R-成功)/R；TLS/TCP 取成功样本均值；排序 (2xx优先, 失败率↑, TLS↑)
 [6] 落库     写入本次 best 与 top-20；取消/失败的扫描不写
 ```
 
@@ -158,7 +158,7 @@ tls = secureConnectEnd  - callStart
 ### 7.1 三层限流
 
 1. **协程层**：`limitedParallelism(concurrency)`，作为唯一真实闸门。
-2. **OkHttp Dispatcher**：`maxRequests` 默认 64，但它**只约束 `enqueue()` 的异步调用**。本项目用同步 `execute()`，所以 64 不构成瓶颈 —— 这一条在设计阶段判断有误，实现后据实测修正。真正的闸门只有协程信号量。
+2. **OkHttp Dispatcher**：`maxRequests` 默认 64，但它**只约束 `enqueue()` 的异步调用**。本项目用同步 `execute()`，所以 64 不构成瓶颈 —— 这一条在设计阶段判断有误，实现后据实测修正。真正的闸门是 `Dispatchers.IO.limitedParallelism(concurrency)`（见 7.4）。
 3. **连接池**：`ConnectionPool(0, 1, MILLISECONDS)` 禁用 keep-alive，保证每次探测都是全新握手；否则复用会让第二次的 TLS 时间变成 0。
 
 ### 7.2 单 IP 探测的实现要点
@@ -183,6 +183,14 @@ tls = secureConnectEnd  - callStart
 | 以太网/其他 | 100 | 同 Wi-Fi |
 
 切换网络时若正在扫描，直接中止并提示，避免结果混入两种链路。
+
+#### 实现补充：`Dispatchers.IO` 的 64 线程上限
+
+设计阶段只考虑了信号量，真机验证时发现**实际吞吐只有约 23 次/秒**，与滑杆标的 200 并发严重不符。
+根因是 `Dispatchers.IO` 默认只有 64 个线程，`launch(Dispatchers.IO)` 把并发静默压在了 64。
+
+改用 `Dispatchers.IO.limitedParallelism(concurrency)` 后，同样 500 个候选的耗时从 **22.7 s 降到 9.8 s**。
+这条属于「不实测就发现不了」的陷阱：代码看起来完全正确，信号量也确实在生效，但线程池先见底了。
 
 ### 7.5 生命周期（不做前台服务）
 
@@ -420,7 +428,7 @@ data class IpSnapshot(
 | 手机 Wi-Fi 并发上限可能低于 Mac | 高并发下时延失真 | 参数可调；P3 做「并发自校准」：三档各测 30 s，选吞吐最高且 p90 不劣化的一档 |
 | 蜂窝网络失败率更高 | 用户误判工具失效 | 蜂窝下默认并发 30 并在结果页标注「蜂窝链路」 |
 | 设备为 API 37，本机只有 platform 36 | 只能用 targetSdk 36 | 已验证可侧载；不引入任何 API 37 特性 |
-| 部分 IP 握手成功但返回 403 | 排序选到不可用 IP | 记录并展示状态码，P3 提供「仅显示 2xx」筛选 |
+| 部分 IP 握手成功但返回 403 | 排序选到不可用 IP | **已解决**：排序改为 2xx/3xx 优先，best 只从正常响应里挑，非 2xx 行以错误色标注 |
 
 遗留决策：
 
@@ -443,7 +451,7 @@ data class IpSnapshot(
 | 项 | 状态 | 证据 |
 |---|---|---|
 | 工具链 | 通过 | Gradle 9.0.0 + JDK 25 + AGP 8.13.0 + Kotlin 2.2.0，`assembleDebug` 成功 |
-| 核心逻辑 | 通过 | 14 个 JVM 单测全绿：CIDR 解析、/24 展开（真实网段 5956 块）、无偏抽样、排序、CSV、聚合 |
+| 核心逻辑 | 通过 | 15 个 JVM 单测全绿：CIDR 解析、/24 展开（真实网段 5956 块）、无偏抽样、排序（含 403 优先规则）、CSV、聚合 |
 | 界面 | 已实现，未真机验收 | Compose 单页 + 参数 BottomSheet + 历史页 |
 | 真机安装 | **受阻** | 设备锁屏，ColorOS `PackageParsingV2Activity` 拦截，`pm install-commit` 阻塞，`adb install` 返回 `-99` |
 
@@ -453,4 +461,16 @@ data class IpSnapshot(
 2. **稳定度口径**：见 10.3，实现为"登顶次数 ÷ 进 top-20 次数"。
 3. **Material 3 Expressive**：改用稳定版 M3 1.3.2，未用 Expressive 专属组件。
 4. **状态码列**：CSV 默认不加，与脚本严格一致；界面上展示状态码。
+
+### 15.1 真机验收中发现并修复的问题
+
+这些都是「代码看起来没问题、跑起来才发现」的缺陷，逐条记录以便回溯：
+
+| 问题 | 现象 | 修正 |
+|---|---|---|
+| 计时口径 | `tcp` 与 `tls` 数值完全相同 | OkHttp 4.12 的 `connectEnd` 在 TLS 之后才触发，改用 `secureConnectStart` 作 TCP 边界。实测 253/558，与 curl 的 214/436 同口径 |
+| 403 排序 | 排名第一的 IP 返回 HTTP 403，填进 DNS 打不开站点 | 排序加"2xx/3xx 优先"，best 只从正常响应中取 |
+| 并发上限 | 滑杆 200，实测仅约 23 次/秒 | `Dispatchers.IO` 默认 64 线程，改 `limitedParallelism`；500 候选 22.7 s → 9.8 s |
+| 列表不回顶 | 完成后停在列表底部（第 85 行） | `done` 时 `scrollToItem(0)` |
+| 复制无反馈 | 剪贴板写入成功，但 ColorOS 不弹系统提示，观感等于没复制 | 应用内 `CopyToast` 胶囊提示 |
 
