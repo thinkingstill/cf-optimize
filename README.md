@@ -35,6 +35,8 @@ Cloudflare 的边缘 IP 是 anycast：同一个域名在不同运营商、不同
 **有效率约 34%。** 串行（并发=1）测 40 个 IP 仍有 21 个超时，历史结果也吻合：
 800 个候选只有 269 个完成握手，零丢包仅 45 个。原因是 Cloudflare 网段内并非每个
 /24 的每个主机位都有监听。所以默认候选数取 1000，预期约 340 个可用。
+（这是 CLI 在 Mac 上的测量。App 在手机上实测偏低，近 5 轮为 16%–40%，
+参数面板按 28% 给预期值。）
 
 ## CLI
 
@@ -91,8 +93,10 @@ CLI 只做一轮全池抽样；App 做两轮，因为单轮抽样在一件事上
 1. **按 /24 抽样**。官方网段展开成 5956 个 /24 块，全量洗牌后取前 N 个，每块内随机主机位 `2..254`。
 2. **SNI 保持原域名**。CLI 用 `curl --resolve 域名:443:IP`；Android 用 OkHttp 自定义 `Dns` 把域名解析固定到目标 IP。
    两者都保证 TLS 的 SNI、HTTP 的 `Host`、证书校验看到的仍是原域名 —— 否则握手会被服务端直接拒绝。
-3. **计时从请求开始算**。`tcp = connectEnd - callStart`、`tls = secureConnectEnd - callStart`，
-   与 curl 的 `time_connect` / `time_appconnect` 语义一致。
+3. **计时从请求开始算**。`tls = secureConnectEnd - callStart`、`tcp = secureConnectStart - callStart`，
+   与 curl 的 `time_appconnect` / `time_connect` 语义一致。
+   注意别用 `connectEnd` 当 TCP 边界 —— OkHttp 4.12 的 `connectEnd` 在 TLS **之后**才触发，
+   用它算 TCP 会得到与 TLS 完全相等的值（这个坑实测踩过，详见 `docs/DESIGN.md` 第 17 节）。
 
 成功判定是**TLS 握手完成**，不要求 HTTP 2xx，与脚本一致；但 App 会额外记录状态码：
 Cloudflare 网段里存在大量「握手成功却返回 403」的 IP（不服务你的域名），
