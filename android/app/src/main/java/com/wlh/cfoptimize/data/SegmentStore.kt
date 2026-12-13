@@ -19,8 +19,6 @@ data class SegmentStat(
     val rate: Double get() = if (probes <= 0) 0.0 else ok.toDouble() / probes
     /** 样本是否足以判断整段质量 */
     val solid: Boolean get() = probes >= 20
-    val restricted: Boolean get() = Segments.isRestricted(ok, blocked)
-    val skipped: Boolean get() = Segments.shouldSkip(probes, ok, blocked)
 }
 
 /** 一次扫描对某个 /24 的增量。 */
@@ -68,11 +66,14 @@ class SegmentStore private constructor(context: Context) {
         }
     }
 
-    /** 需要跳过的段：已判定受限，或整段复扫后依然零命中。 */
-    fun skipSegments(): Set<String> {
+    /** 需要跳过的段：已判定受限（阈值可调），或整段复扫后依然零命中。 */
+    fun skipSegments(threshold: Int): Set<String> {
         synchronized(lock) {
             load()
-            return cache.values.filter { it.skipped }.map { it.base }.toSet()
+            return cache.values
+                .filter { Segments.shouldSkip(it.probes, it.ok, it.blocked, threshold) }
+                .map { it.base }
+                .toSet()
         }
     }
 

@@ -430,6 +430,7 @@ fun ParamSheet(
     var timeoutSec by remember { mutableFloatStateOf(config.timeoutMs / 1000f) }
     var focusSegments by remember { mutableIntStateOf(config.focusSegments) }
     var skipBadSegments by remember { mutableStateOf(config.skipBadSegments) }
+    var skipThreshold by remember { mutableIntStateOf(config.skipThreshold) }
 
     val sample = sampleText.toIntOrNull()
         ?.coerceIn(ScanConfig.SAMPLE_MIN, ScanConfig.SAMPLE_MAX)
@@ -550,6 +551,42 @@ fun ParamSheet(
                 Switch(checked = skipBadSegments, onCheckedChange = { skipBadSegments = it })
             }
 
+            if (skipBadSegments) {
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("受限判定阈值", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        "$skipThreshold 次 403",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontFamily = NumberStyle.fontFamily
+                        ),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    ScanConfig.THRESHOLD_OPTIONS.forEachIndexed { index, value ->
+                        SegmentedButton(
+                            selected = skipThreshold == value,
+                            onClick = { skipThreshold = value },
+                            shape = SegmentedButtonDefaults.itemShape(
+                                index = index,
+                                count = ScanConfig.THRESHOLD_OPTIONS.size
+                            ),
+                            label = { Text("$value") }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "连续 N 次 403 且从未成功，即判该 /24 受限并在下次扫描跳过。" +
+                        "1 最激进（一次即判，可能误伤），5 最保守。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
             Spacer(Modifier.height(20.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("并发数", style = MaterialTheme.typography.titleSmall)
@@ -613,7 +650,8 @@ fun ParamSheet(
                             concurrency = concurrency.toInt(),
                             timeoutMs = (timeoutSec * 1000).toInt(),
                             focusSegments = focusSegments,
-                            skipBadSegments = skipBadSegments
+                            skipBadSegments = skipBadSegments,
+                            skipThreshold = skipThreshold
                         )
                     )
                 },

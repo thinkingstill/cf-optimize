@@ -82,6 +82,7 @@ private fun AppRoot() {
     val records by historyVm.records.collectAsStateWithLifecycle()
     val stats by historyVm.stats.collectAsStateWithLifecycle()
     val segments by segmentVm.segments.collectAsStateWithLifecycle()
+    val skipThreshold by segmentVm.threshold.collectAsStateWithLifecycle()
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showExport by remember { mutableStateOf(false) }
@@ -163,6 +164,7 @@ private fun AppRoot() {
                 } else {
                     SegmentScreen(
                         segments = segments,
+                        threshold = skipThreshold,
                         onClear = { segmentVm.clear() }
                     )
                 }

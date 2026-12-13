@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.wlh.cfoptimize.core.Segments
 import com.wlh.cfoptimize.data.SegmentStat
 import com.wlh.cfoptimize.ui.theme.NumberStyle
 import com.wlh.cfoptimize.util.formatTime
@@ -50,14 +51,20 @@ private enum class SegmentFilter(val label: String) {
 @Composable
 fun SegmentScreen(
     segments: List<SegmentStat>,
+    threshold: Int,
     onClear: () -> Unit
 ) {
     var filter by rememberSaveable { mutableIntStateOf(0) }
     var confirmClear by remember { mutableStateOf(false) }
 
     val solid = remember(segments) { segments.filter { it.solid } }
-    val skipped = remember(segments) { segments.filter { it.skipped } }
-    val shown = remember(segments, filter) {
+    val skipped = remember(segments, threshold) {
+        segments.filter { Segments.shouldSkip(it.probes, it.ok, it.blocked, threshold) }
+    }
+    val restrictedCount = remember(segments, threshold) {
+        segments.count { Segments.isRestricted(it.ok, it.blocked, threshold) }
+    }
+    val shown = remember(segments, filter, skipped) {
         when (SegmentFilter.entries[filter]) {
             SegmentFilter.ALL -> segments
             SegmentFilter.SOLID -> solid
@@ -71,7 +78,8 @@ fun SegmentScreen(
             total = segments.size,
             solidCount = solid.size,
             skippedCount = skipped.size,
-            restrictedCount = segments.count { it.restricted },
+            restrictedCount = restrictedCount,
+            threshold = threshold,
             onClear = { confirmClear = true }
         )
         Spacer(Modifier.height(12.dp))
@@ -101,7 +109,9 @@ fun SegmentScreen(
                 Text(
                     when (SegmentFilter.entries[filter]) {
                         SegmentFilter.SOLID -> "还没有整段复扫过的段。开启「聚焦段数」跑一次就有了。"
-                        SegmentFilter.SKIPPED -> "暂时没有会被跳过的段。"
+                        SegmentFilter.SKIPPED ->
+                            "暂时没有会被跳过的段。受限段需要累计 $threshold 次 403 才会被判定。"
+
                         SegmentFilter.ALL -> "暂无数据"
                     },
                     style = MaterialTheme.typography.bodySmall,
@@ -111,7 +121,7 @@ fun SegmentScreen(
             } else {
                 LazyColumn(Modifier.fillMaxSize()) {
                     items(shown, key = { it.base }) { stat ->
-                        SegmentRow(stat)
+                        SegmentRow(stat, threshold)
                         HorizontalDivider(
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
                         )
@@ -156,6 +166,7 @@ private fun SummaryCard(
     solidCount: Int,
     skippedCount: Int,
     restrictedCount: Int,
+    threshold: Int,
     onClear: () -> Unit
 ) {
     Card(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
@@ -181,7 +192,7 @@ private fun SummaryCard(
             Spacer(Modifier.height(8.dp))
             Text(
                 buildString {
-                    append("连续两次 403 判定为受限段（整段不服务该域名），整段复扫零命中同样跳过。")
+                    append("连续 $threshold 次 403 判定为受限段（整段不服务该域名），整段复扫零命中同样跳过。")
                     if (restrictedCount > 0) append(" 当前受限段 $restrictedCount 个。")
                 },
                 style = MaterialTheme.typography.labelSmall,
@@ -275,10 +286,12 @@ private fun QualityChart(solid: List<SegmentStat>) {
 }
 
 @Composable
-private fun SegmentRow(stat: SegmentStat) {
+private fun SegmentRow(stat: SegmentStat, threshold: Int) {
     val ratePct = (stat.rate * 100).toInt()
+    val skipped = Segments.shouldSkip(stat.probes, stat.ok, stat.blocked, threshold)
+    val restricted = Segments.isRestricted(stat.ok, stat.blocked, threshold)
     val accent = when {
-        stat.skipped -> MaterialTheme.colorScheme.error
+        skipped -> MaterialTheme.colorScheme.error
         // 单次抽样的命中率没有统计意义，弱化显示，避免与整段复扫的段视觉等权
         !stat.solid -> MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
         ratePct >= 90 -> MaterialTheme.colorScheme.primary
@@ -297,10 +310,10 @@ private fun SegmentRow(stat: SegmentStat) {
                         fontFamily = NumberStyle.fontFamily
                     )
                 )
-                if (stat.skipped) {
+                if (skipped) {
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        if (stat.restricted) "受限" else "跳过",
+                        if (restricted) "受限" else "跳过",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.error
                     )

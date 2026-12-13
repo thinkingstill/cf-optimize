@@ -202,7 +202,7 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
 
                 val blocks = Ip.expandSlash24(ranges.ranges)
                 val lowQuality = if (cfg.skipBadSegments) {
-                    withContext(Dispatchers.IO) { segmentStore.skipSegments() }
+                    withContext(Dispatchers.IO) { segmentStore.skipSegments(cfg.skipThreshold) }
                 } else {
                     emptySet()
                 }

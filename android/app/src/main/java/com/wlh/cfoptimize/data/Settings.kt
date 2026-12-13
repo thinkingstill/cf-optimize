@@ -23,7 +23,9 @@ data class ScanConfig(
     /** 阶段二整段复扫的 /24 个数，0 表示关闭聚焦 */
     val focusSegments: Int = 3,
     /** 跳过历史上反复证实没有可用主机的 /24 */
-    val skipBadSegments: Boolean = true
+    val skipBadSegments: Boolean = true,
+    /** 判定受限段所需的 403 次数，1 最激进、5 最保守 */
+    val skipThreshold: Int = 2
 ) {
     companion object {
         const val SAMPLE_MIN = 50
@@ -35,6 +37,7 @@ data class ScanConfig(
         const val TIMEOUT_MIN = 2000
         const val TIMEOUT_MAX = 8000
         val FOCUS_OPTIONS = listOf(0, 2, 3, 5)
+        val THRESHOLD_OPTIONS = listOf(1, 2, 3, 5)
 
         /** 实测有效率约 34%，用于参数面板的预期提示。 */
         const val EXPECTED_VALID_RATIO = 0.34
@@ -51,6 +54,7 @@ class Settings(private val context: Context) {
         val TIMEOUT = intPreferencesKey("timeout")
         val FOCUS = intPreferencesKey("focus_segments")
         val SKIP_BAD = booleanPreferencesKey("skip_bad_segments")
+        val SKIP_THRESHOLD = intPreferencesKey("skip_threshold")
         val PENDING = booleanPreferencesKey("pending_scan")
     }
 
@@ -63,7 +67,8 @@ class Settings(private val context: Context) {
             concurrency = p[Keys.CONCURRENCY] ?: defaults.concurrency,
             timeoutMs = p[Keys.TIMEOUT] ?: defaults.timeoutMs,
             focusSegments = p[Keys.FOCUS] ?: defaults.focusSegments,
-            skipBadSegments = p[Keys.SKIP_BAD] ?: defaults.skipBadSegments
+            skipBadSegments = p[Keys.SKIP_BAD] ?: defaults.skipBadSegments,
+            skipThreshold = p[Keys.SKIP_THRESHOLD] ?: defaults.skipThreshold
         )
     }
 
@@ -76,6 +81,7 @@ class Settings(private val context: Context) {
             p[Keys.TIMEOUT] = config.timeoutMs
             p[Keys.FOCUS] = config.focusSegments
             p[Keys.SKIP_BAD] = config.skipBadSegments
+            p[Keys.SKIP_THRESHOLD] = config.skipThreshold
         }
     }
 

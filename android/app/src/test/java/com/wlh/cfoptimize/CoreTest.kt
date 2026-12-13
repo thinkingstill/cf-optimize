@@ -161,20 +161,23 @@ class CoreTest {
     }
 
     @Test
-    fun restrictedSegmentNeedsTwoForbiddenAndNoSuccess() {
-        // 403 是段级证据，两次即可判定，不需要等 20 次样本
-        assertTrue(!Segments.isRestricted(0, 1))
-        assertTrue(Segments.isRestricted(0, 2))
-        assertTrue(!Segments.isRestricted(1, 5))
+    fun restrictedSegmentRespectsThreshold() {
+        // 403 是段级证据，阈值控制"几次才判死"
+        assertTrue(!Segments.isRestricted(0, 1, 2))
+        assertTrue(Segments.isRestricted(0, 2, 2))
+        assertTrue(Segments.isRestricted(0, 1, 1))
+        assertTrue(!Segments.isRestricted(0, 3, 5))
+        assertTrue(!Segments.isRestricted(1, 5, 1)) // 有过成功就不算受限
     }
 
     @Test
     fun shouldSkipCoversRestrictedAndFullyScannedDeadSegments() {
-        assertTrue(Segments.shouldSkip(2, 0, 2))      // 受限段
-        assertTrue(!Segments.shouldSkip(1, 0, 1))     // 单次超时不足以判死
-        assertTrue(Segments.shouldSkip(20, 0, 0))     // 整段复扫零命中
-        assertTrue(!Segments.shouldSkip(253, 247, 0)) // 整段复扫命中 97%，不跳过
-        assertTrue(!Segments.shouldSkip(0, 0, 0))
+        assertTrue(Segments.shouldSkip(2, 0, 2, 2))     // 受限段
+        assertTrue(!Segments.shouldSkip(1, 0, 1, 2))    // 单次超时不足以判死
+        assertTrue(Segments.shouldSkip(20, 0, 0, 2))    // 整段复扫零命中
+        assertTrue(!Segments.shouldSkip(253, 247, 0, 2)) // 整段复扫命中 97%，不跳过
+        assertTrue(!Segments.shouldSkip(0, 0, 0, 2))
+        assertTrue(Segments.shouldSkip(1, 0, 1, 1))     // 阈值调到 1 后，单次 403 即跳过
     }
 
     @Test
