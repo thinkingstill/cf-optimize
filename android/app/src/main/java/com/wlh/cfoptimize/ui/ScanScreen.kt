@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -24,6 +25,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +65,11 @@ fun ScanScreen(
     var sortMode by rememberSaveable { mutableStateOf(SortMode.TLS) }
 
     val done = state.phase == Phase.DONE
+    val listState = rememberLazyListState()
+    // 扫描中按完成顺序追加，完成后切换为排序结果；不重置滚动位置会停在列表底部
+    LaunchedEffect(done) {
+        if (done) listState.scrollToItem(0)
+    }
     val display: List<IpResult> = remember(state.sorted, sortMode, done) {
         if (!done) emptyList() else when (sortMode) {
             SortMode.TLS -> state.sorted
@@ -106,7 +113,7 @@ fun ScanScreen(
             if (list.isEmpty()) {
                 EmptyState(state)
             } else {
-                LazyColumn(Modifier.fillMaxSize()) {
+                LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                     if (done) {
                         item { StatsHeader(state) }
                     }

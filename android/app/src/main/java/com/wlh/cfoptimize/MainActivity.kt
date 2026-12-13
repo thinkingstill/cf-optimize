@@ -162,7 +162,8 @@ private fun AppRoot() {
                 visible = showCopied,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 80.dp)
+                    // 扫描页底部有按钮，提示要抬起来；历史页没有，尽量贴近底边
+                    .padding(bottom = if (tab == 0) 80.dp else 28.dp)
             )
         }
     }

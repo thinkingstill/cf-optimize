@@ -208,6 +208,14 @@ fun BestCard(best: IpResult, onCopy: (String) -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            if (!best.httpOk) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "该 IP 返回 HTTP ${best.httpCode}，不服务此域名；本次没有正常响应的候选，请谨慎使用",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
         }
     }
 }
@@ -247,7 +255,11 @@ fun ResultRow(index: Int, item: IpResult, onCopy: (String) -> Unit) {
             Text(
                 subtitle(item),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = if (usable && !item.httpOk) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
             )
         }
         Column(horizontalAlignment = Alignment.End) {
@@ -303,7 +315,8 @@ private fun subtitle(item: IpResult): String {
         return "$kind · ${item.attempts} 次"
     }
     val code = item.httpCode?.let { "HTTP $it" } ?: "—"
-    return "TCP ${formatMs(item.avgTcpMs)} ms · 丢包 ${formatPercent(item.lossPct)}% · $code"
+    val suffix = if (!item.httpOk) " · 不服务此域名" else ""
+    return "TCP ${formatMs(item.avgTcpMs)} ms · 丢包 ${formatPercent(item.lossPct)}% · $code$suffix"
 }
 
 @Composable

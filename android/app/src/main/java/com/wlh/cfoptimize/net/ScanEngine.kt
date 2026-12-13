@@ -48,14 +48,18 @@ class ScanEngine(
         val zeroLoss = AtomicInteger(0)
         val lastEmit = AtomicLong(0)
         val startedAt = System.currentTimeMillis()
-        val semaphore = Semaphore(concurrency.coerceAtLeast(1))
+        val gate = concurrency.coerceIn(1, 512)
+        val semaphore = Semaphore(gate)
+        // 关键：Dispatchers.IO 默认只有 64 个线程，直接 launch(Dispatchers.IO) 会把并发压在 64。
+        // limitedParallelism 才能让阻塞式探测真正跑到滑杆设定的并发。
+        val ioDispatcher = Dispatchers.IO.limitedParallelism(gate)
         val results = Collections.synchronizedList(ArrayList<IpResult>(candidates.size))
 
         send(ScanEvent.Started(total, candidates.size))
 
         coroutineScope {
             for (ip in candidates) {
-                launch(Dispatchers.IO) {
+                launch(ioDispatcher) {
                     semaphore.withPermit {
                         if (!isActive) return@withPermit
                         val samples = ArrayList<ProbeSample>(repeat)

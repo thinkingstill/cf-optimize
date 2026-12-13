@@ -116,6 +116,15 @@ class CoreTest {
     }
 
     @Test
+    fun sortPrefersNormalResponseOverForbidden() {
+        // 更快但只返回 403 的 IP 不能排到第一，否则填进 DNS 会打不开站点
+        val forbidden = IpResult("1.1.1.1", 3, 3, 100.0, 200.0, 403, null)
+        val normal = IpResult("2.2.2.2", 3, 3, 100.0, 400.0, 200, null)
+        val sorted = listOf(forbidden, normal).sortedWith(ResultOrder).map { it.ip }
+        assertEquals(listOf("2.2.2.2", "1.1.1.1"), sorted)
+    }
+
+    @Test
     fun lossPctAndZeroLoss() {
         val r = IpResult("1.1.1.1", 3, 2, 10.0, 20.0, 200, null)
         assertEquals(33.333333, r.lossPct, 0.001)

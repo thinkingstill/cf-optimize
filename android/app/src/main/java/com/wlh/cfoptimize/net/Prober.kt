@@ -88,11 +88,15 @@ class Prober(domain: String, private val timeoutMs: Int) {
 
     /**
      * 计时口径：curl 的 time_connect / time_appconnect 都从「请求开始」计。
-     * OkHttp 的 connectStart 在 DNS 之后，因此必须用 connectEnd - callStart。
+     *
+     * 注意：OkHttp 4.12 的 connectEnd 是在整条连接（含 TLS）就绪后才触发的，
+     * 拿它算 TCP 会把 TLS 时间也算进去，导致 tcp == tls。TCP 的真实边界是
+     * secureConnectStart（TCP 建立完成、TLS 即将开始）。
      */
     private class Timing : EventListener() {
         @Volatile private var callStartAt = 0L
         @Volatile private var connectEndAt = 0L
+        @Volatile private var secureConnectStartAt = 0L
         @Volatile private var secureConnectEndAt = 0L
 
         override fun callStart(call: Call) {
@@ -108,6 +112,10 @@ class Prober(domain: String, private val timeoutMs: Int) {
             connectEndAt = System.nanoTime()
         }
 
+        override fun secureConnectStart(call: Call) {
+            secureConnectStartAt = System.nanoTime()
+        }
+
         override fun secureConnectEnd(call: Call, handshake: Handshake?) {
             secureConnectEndAt = System.nanoTime()
         }
@@ -115,9 +123,12 @@ class Prober(domain: String, private val timeoutMs: Int) {
         val secureConnected: Boolean get() = secureConnectEndAt > 0
 
         val tcpMs: Double
-            get() = if (callStartAt > 0 && connectEndAt > callStartAt) {
-                (connectEndAt - callStartAt) / 1_000_000.0
-            } else 0.0
+            get() {
+                val boundary = if (secureConnectStartAt > 0) secureConnectStartAt else connectEndAt
+                return if (callStartAt > 0 && boundary > callStartAt) {
+                    (boundary - callStartAt) / 1_000_000.0
+                } else 0.0
+            }
 
         val tlsMs: Double
             get() = if (callStartAt > 0 && secureConnectEndAt > callStartAt) {

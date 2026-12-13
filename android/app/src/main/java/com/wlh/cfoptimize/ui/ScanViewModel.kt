@@ -223,7 +223,9 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun complete(sorted: List<IpResult>, config: ScanConfig, tested: Int) {
-        val best = sorted.firstOrNull { it.usable }
+        // 优先取「握手成功且返回 2xx/3xx」的 IP；全都只返回错误码时才退回第一个可用 IP
+        val best = sorted.firstOrNull { it.usable && it.httpOk }
+            ?: sorted.firstOrNull { it.usable }
         val top = sorted.filter { it.usable }.take(20).map { IpSnapshot.of(it) }
         val snapshot = _state.value
         val record = RunRecord(
