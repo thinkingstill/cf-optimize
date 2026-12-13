@@ -11,6 +11,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,6 +30,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -48,11 +50,13 @@ import com.wlh.cfoptimize.ui.HistoryViewModel
 import com.wlh.cfoptimize.ui.Phase
 import com.wlh.cfoptimize.ui.ScanScreen
 import com.wlh.cfoptimize.ui.ScanViewModel
+import com.wlh.cfoptimize.ui.components.CopyToast
 import com.wlh.cfoptimize.ui.components.NetworkChip
 import com.wlh.cfoptimize.ui.theme.CfTheme
 import com.wlh.cfoptimize.util.copyToClipboard
 import com.wlh.cfoptimize.util.formatMs
 import java.io.File
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -77,6 +81,23 @@ private fun AppRoot() {
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showExport by remember { mutableStateOf(false) }
+
+    var copiedIp by remember { mutableStateOf("") }
+    var copyTick by remember { mutableIntStateOf(0) }
+    var showCopied by remember { mutableStateOf(false) }
+
+    LaunchedEffect(copyTick) {
+        if (copyTick == 0) return@LaunchedEffect
+        showCopied = true
+        delay(1500)
+        showCopied = false
+    }
+
+    val handleCopy: (String) -> Unit = { ip ->
+        copyToClipboard(context, ip)
+        copiedIp = ip
+        copyTick += 1
+    }
 
     val activity = context as? Activity
     DisposableEffect(state.running) {
@@ -112,28 +133,37 @@ private fun AppRoot() {
             }
         }
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
-            Header(state.networkType)
-            Tabs(tab) { tab = it }
-            Spacer(Modifier.height(8.dp))
-            if (tab == 0) {
-                ScanScreen(
-                    state = state,
-                    items = scanVm.items,
-                    onStart = { domain, cfg -> scanVm.start(domain, cfg) },
-                    onCancel = { scanVm.cancel() },
-                    onCopy = { copyToClipboard(context, it) },
-                    onDismissMessage = { scanVm.dismissMessages() }
-                )
-            } else {
-                HistoryScreen(
-                    records = records,
-                    stats = stats,
-                    onDelete = { historyVm.delete(it) },
-                    onClear = { historyVm.clear() },
-                    onCopy = { copyToClipboard(context, it) }
-                )
+        Box(Modifier.padding(padding).fillMaxSize()) {
+            Column(Modifier.fillMaxSize()) {
+                Header(state.networkType)
+                Tabs(tab) { tab = it }
+                Spacer(Modifier.height(8.dp))
+                if (tab == 0) {
+                    ScanScreen(
+                        state = state,
+                        items = scanVm.items,
+                        onStart = { domain, cfg -> scanVm.start(domain, cfg) },
+                        onCancel = { scanVm.cancel() },
+                        onCopy = handleCopy,
+                        onDismissMessage = { scanVm.dismissMessages() }
+                    )
+                } else {
+                    HistoryScreen(
+                        records = records,
+                        stats = stats,
+                        onDelete = { historyVm.delete(it) },
+                        onClear = { historyVm.clear() },
+                        onCopy = handleCopy
+                    )
+                }
             }
+            CopyToast(
+                text = copiedIp,
+                visible = showCopied,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 80.dp)
+            )
         }
     }
 
@@ -153,12 +183,14 @@ private fun AppRoot() {
             },
             onCopyIp = {
                 showExport = false
-                state.best?.let { copyToClipboard(context, it.ip) }
+                state.best?.let { handleCopy(it.ip) }
             },
             onCopyHosts = {
                 showExport = false
                 state.best?.let {
                     copyToClipboard(context, Exporters.clashHosts(state.config.domain, it.ip))
+                    copiedIp = "Clash hosts 片段"
+                    copyTick += 1
                 }
             }
         )

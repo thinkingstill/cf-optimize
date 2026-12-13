@@ -1,6 +1,11 @@
 package com.wlh.cfoptimize.ui.components
 
 import android.content.ClipboardManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -262,8 +267,7 @@ fun ResultRow(index: Int, item: IpResult, onCopy: (String) -> Unit) {
     }
 }
 
-/** 两张叠放的圆角方框，作为「可复制」的视觉提示。 */
-@Composable
+/** 两张叠放的圆角方框，作为「可复制」的视觉提示。 */@Composable
 fun CopyGlyph(modifier: Modifier = Modifier, size: Dp = 13.dp) {
     val tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
     Canvas(modifier.size(size)) {
@@ -531,6 +535,41 @@ fun ParamSheet(
                     .fillMaxWidth()
                     .height(52.dp)
             ) { Text("开始优选") }
+        }
+    }
+}
+
+/**
+ * 应用内的复制反馈。不依赖系统「已复制」浮层 —— ColorOS 等 ROM 并不显示它，
+ * 只靠系统提示会让用户以为没有复制成功。
+ */
+@Composable
+fun CopyToast(text: String, visible: Boolean, modifier: Modifier = Modifier) {
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = fadeIn() + slideInVertically { it / 3 },
+        exit = fadeOut() + slideOutVertically { it / 3 }
+    ) {
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.inverseSurface,
+            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+            shadowElevation = 6.dp
+        ) {
+            Row(
+                Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("已复制", style = MaterialTheme.typography.labelLarge)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontFamily = NumberStyle.fontFamily
+                    )
+                )
+            }
         }
     }
 }
