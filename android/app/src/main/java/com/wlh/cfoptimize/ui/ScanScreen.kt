@@ -111,7 +111,7 @@ fun ScanScreen(
                         item { StatsHeader(state) }
                     }
                     itemsIndexed(list, key = { _, item -> item.ip }) { index, item ->
-                        ResultRow(index + 1, item)
+                        ResultRow(index + 1, item, onCopy)
                         HorizontalDivider(
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
                         )

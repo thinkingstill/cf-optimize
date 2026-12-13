@@ -49,8 +49,12 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.wlh.cfoptimize.core.FailureKind
 import com.wlh.cfoptimize.core.IpResult
@@ -204,11 +208,16 @@ fun BestCard(best: IpResult, onCopy: (String) -> Unit) {
 }
 
 @Composable
-fun ResultRow(index: Int, item: IpResult) {
+fun ResultRow(index: Int, item: IpResult, onCopy: (String) -> Unit) {
     val usable = item.usable
+    val haptic = LocalHapticFeedback.current
     Row(
         Modifier
             .fillMaxWidth()
+            .clickable {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onCopy(item.ip)
+            }
             .padding(vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -219,10 +228,16 @@ fun ResultRow(index: Int, item: IpResult) {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Column(Modifier.weight(1f)) {
-            Text(
-                item.ip,
-                style = MaterialTheme.typography.bodyLarge.copy(fontFamily = NumberStyle.fontFamily)
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    item.ip,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontFamily = NumberStyle.fontFamily
+                    )
+                )
+                Spacer(Modifier.width(6.dp))
+                CopyGlyph()
+            }
             Spacer(Modifier.height(2.dp))
             Text(
                 subtitle(item),
@@ -244,6 +259,32 @@ fun ResultRow(index: Int, item: IpResult) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+    }
+}
+
+/** 两张叠放的圆角方框，作为「可复制」的视觉提示。 */
+@Composable
+fun CopyGlyph(modifier: Modifier = Modifier, size: Dp = 13.dp) {
+    val tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+    Canvas(modifier.size(size)) {
+        val corner = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx())
+        val stroke = Stroke(width = 1.1.dp.toPx())
+        val w = this.size.width
+        val h = this.size.height
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(w * 0.32f, h * 0.32f),
+            size = Size(w * 0.58f, h * 0.58f),
+            cornerRadius = corner,
+            style = stroke
+        )
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(w * 0.10f, h * 0.10f),
+            size = Size(w * 0.58f, h * 0.58f),
+            cornerRadius = corner,
+            style = stroke
+        )
     }
 }
 

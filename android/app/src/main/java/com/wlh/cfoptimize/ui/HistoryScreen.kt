@@ -1,5 +1,6 @@
 package com.wlh.cfoptimize.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,9 +32,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import com.wlh.cfoptimize.data.IpStat
 import com.wlh.cfoptimize.data.RunRecord
+import com.wlh.cfoptimize.ui.components.CopyGlyph
 import com.wlh.cfoptimize.ui.theme.NumberStyle
 import com.wlh.cfoptimize.util.Net
 import com.wlh.cfoptimize.util.formatMs
@@ -41,19 +45,21 @@ import com.wlh.cfoptimize.util.formatPercent
 import com.wlh.cfoptimize.util.formatTime
 import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HistoryScreen(
     records: List<RunRecord>,
     stats: List<IpStat>,
     onDelete: (String) -> Unit,
-    onClear: () -> Unit
+    onClear: () -> Unit,
+    onCopy: (String) -> Unit
 ) {
     var mode by rememberSaveable { mutableIntStateOf(0) }
     var confirmClear by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(8.dp))
-        SummaryCard(records, stats, onClear = { confirmClear = true })
+        SummaryCard(records, stats, onClear = { confirmClear = true }, onCopy = onCopy)
         Spacer(Modifier.height(12.dp))
 
         if (records.isEmpty()) {
@@ -70,7 +76,7 @@ fun HistoryScreen(
                 }
             }
             Spacer(Modifier.height(8.dp))
-            if (mode == 0) StatList(stats) else RecordList(records, onDelete)
+            if (mode == 0) StatList(stats, onCopy) else RecordList(records, onDelete, onCopy)
         }
     }
 
@@ -93,7 +99,12 @@ fun HistoryScreen(
 }
 
 @Composable
-private fun SummaryCard(records: List<RunRecord>, stats: List<IpStat>, onClear: () -> Unit) {
+private fun SummaryCard(
+    records: List<RunRecord>,
+    stats: List<IpStat>,
+    onClear: () -> Unit,
+    onCopy: (String) -> Unit
+) {
     val distinctBest = stats.count { it.bestCount > 0 }
     val top = stats.firstOrNull()
     Card(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
@@ -113,22 +124,40 @@ private fun SummaryCard(records: List<RunRecord>, stats: List<IpStat>, onClear: 
             }
             if (top != null) {
                 Spacer(Modifier.height(6.dp))
-                Text(
-                    "最稳定 ${top.ip} · ${top.bestCount} 次登顶 · 登顶率 ${formatPercent(top.stability * 100)}%",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { onCopy(top.ip) }
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "最稳定 ${top.ip} · ${top.bestCount} 次登顶 · " +
+                            "登顶率 ${formatPercent(top.stability * 100)}%",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    CopyGlyph()
+                }
             }
         }
     }
 }
 
 @Composable
-private fun StatList(stats: List<IpStat>) {
+private fun StatList(stats: List<IpStat>, onCopy: (String) -> Unit) {
+    val haptic = LocalHapticFeedback.current
     LazyColumn(Modifier.fillMaxSize()) {
         itemsIndexed(stats, key = { _, s -> s.ip }) { index, stat ->
             Row(
-                Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onCopy(stat.ip)
+                    }
+                    .padding(vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
@@ -140,15 +169,20 @@ private fun StatList(stats: List<IpStat>) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        stat.ip,
-                        style = MaterialTheme.typography.bodyLarge.copy(
-                            fontFamily = NumberStyle.fontFamily
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            stat.ip,
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontFamily = NumberStyle.fontFamily
+                            )
                         )
-                    )
+                        Spacer(Modifier.width(6.dp))
+                        CopyGlyph()
+                    }
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        "${stat.bestCount} 次登顶 · 登顶率 ${formatPercent(stat.stability * 100)}% · 最近 ${formatTime(stat.lastSeenAt)}",
+                        "${stat.bestCount} 次登顶 · 登顶率 ${formatPercent(stat.stability * 100)}% · " +
+                            "最近 ${formatTime(stat.lastSeenAt)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -176,11 +210,24 @@ private fun StatList(stats: List<IpStat>) {
 }
 
 @Composable
-private fun RecordList(records: List<RunRecord>, onDelete: (String) -> Unit) {
+private fun RecordList(
+    records: List<RunRecord>,
+    onDelete: (String) -> Unit,
+    onCopy: (String) -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
     LazyColumn(Modifier.fillMaxSize()) {
         items(records, key = { it.id }) { record ->
             Row(
-                Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = record.best != null) {
+                        record.best?.let {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onCopy(it.ip)
+                        }
+                    }
+                    .padding(vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
@@ -205,6 +252,8 @@ private fun RecordList(records: List<RunRecord>, onDelete: (String) -> Unit) {
                                 ),
                                 color = MaterialTheme.colorScheme.primary
                             )
+                            Spacer(Modifier.width(6.dp))
+                            CopyGlyph()
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 "${formatMs(best.tlsMs)} ms",

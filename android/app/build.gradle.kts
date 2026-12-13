@@ -14,13 +14,14 @@ android {
         applicationId = "com.wlh.cfoptimize"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
     }
 
     buildTypes {
         debug {
-            // 与 release 保持相同包名，便于覆盖安装与交付
+            // debug 包带 .debug 后缀：可与 release 并存，且覆盖安装时保留本地历史
+            applicationIdSuffix = ".debug"
         }
         release {
             isMinifyEnabled = false

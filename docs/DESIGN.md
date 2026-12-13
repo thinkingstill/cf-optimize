@@ -255,7 +255,8 @@ Idle → FetchingRanges → Sampling → Scanning → Finalizing → Completed
 - **数字排版**：所有时延、百分比使用 `FontFeatureSettings("tnum")` 等宽数字，避免刷新时抖动。
 - **圆角**：卡片 20 dp、面板顶部 28 dp、chip 全圆角。
 - **动效**：进度环 300 ms 缓动；列表新项 `animateItem()` 淡入位移 8 dp；取消时整体 150 ms 淡出。
-- **列表行**：左排名（等宽 2 位）、中 IP（等宽）+ 状态码小 chip、右 TLS 大数字（20 sp，primary 色）；行高 64 dp。
+- **列表行**：左排名（等宽 2 位）、中 IP（等宽）+ 复制图标、右 TLS 大数字（20 sp，primary 色）；行高 64 dp。
+  任意行点按即复制该 IP（轻触反馈 + 系统复制提示），不需要再单独放按钮。
 
 ### 8.5 性能约束（关键）
 

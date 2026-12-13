@@ -1,8 +1,6 @@
 package com.wlh.cfoptimize
 
 import android.app.Activity
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -52,6 +50,7 @@ import com.wlh.cfoptimize.ui.ScanScreen
 import com.wlh.cfoptimize.ui.ScanViewModel
 import com.wlh.cfoptimize.ui.components.NetworkChip
 import com.wlh.cfoptimize.ui.theme.CfTheme
+import com.wlh.cfoptimize.util.copyToClipboard
 import com.wlh.cfoptimize.util.formatMs
 import java.io.File
 
@@ -131,7 +130,8 @@ private fun AppRoot() {
                     records = records,
                     stats = stats,
                     onDelete = { historyVm.delete(it) },
-                    onClear = { historyVm.clear() }
+                    onClear = { historyVm.clear() },
+                    onCopy = { copyToClipboard(context, it) }
                 )
             }
         }
@@ -260,12 +260,6 @@ private fun ExportItem(title: String, subtitle: String, onClick: () -> Unit) {
 
 private fun toast(context: Context, message: String) {
     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-}
-
-private fun copyToClipboard(context: Context, text: String) {
-    val cm = context.getSystemService(ClipboardManager::class.java) ?: return
-    cm.setPrimaryClip(ClipData.newPlainText("cf-optimize", text))
-    toast(context, "已复制")
 }
 
 private fun shareCsv(context: Context, csv: String) {
