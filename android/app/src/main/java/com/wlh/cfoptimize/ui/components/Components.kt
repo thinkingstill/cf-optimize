@@ -634,7 +634,7 @@ fun ParamSheet(
             Spacer(Modifier.height(16.dp))
             Text(
                 "预计可用 ≈ ${(sample * ScanConfig.EXPECTED_VALID_RATIO).toInt()} 个 · " +
-                    "实测有效率约 34%",
+                    "实测有效率 16%–40%，随线路波动",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

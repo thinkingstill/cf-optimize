@@ -39,8 +39,12 @@ data class ScanConfig(
         val FOCUS_OPTIONS = listOf(0, 2, 3, 5)
         val THRESHOLD_OPTIONS = listOf(1, 2, 3, 5)
 
-        /** 实测有效率约 34%，用于参数面板的预期提示。 */
-        const val EXPECTED_VALID_RATIO = 0.34
+        /**
+         * 阶段一的实测有效率，用于参数面板的预期提示。
+         * 近 5 轮真机记录为 16% / 23% / 26% / 37% / 40%，取 28% 作点估计；
+         * 阶段二复扫优质段后整体有效率会升到 67% 左右，但那不是候选池的真实比例。
+         */
+        const val EXPECTED_VALID_RATIO = 0.28
     }
 }
 

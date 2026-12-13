@@ -74,7 +74,7 @@ CLI 只做一轮全池抽样；App 做两轮，因为单轮抽样在一件事上
 2. **阶段一**：从 5,956 个 /24 中抽 `sample` 个，每段取 1 个 IP。
 3. **阶段二**：挑出命中最快、响应正常的 N 个 /24（默认 3），**整段 253 个 IP 复扫**。
 4. **段记忆**：每个 /24 的探测数、2xx 命中数、403 次数落到 `segments.json`。
-   连续两次 403（整段受限于该域名）或整段复扫后零命中，下次直接跳过。
+   连续 N 次 403（N 默认 2，可在参数面板调成 1–5）或整段复扫后零命中，下次直接跳过。
    「段」页可以看每个 /24 的命中率、分布与将跳过名单；参数面板底部可重置。
 
 实测效果（500 候选 · 聚焦 3 段）：阶段二选中的三个段命中率分别为 **97%、100%、100%**，
@@ -108,18 +108,18 @@ Cloudflare 网段里存在大量「握手成功却返回 403」的 IP（不服�
 │   └── DESIGN.md           Android 版设计方案（含实测与取舍）
 └── android/                Android 工程
     ├── app/src/main/java/com/wlh/cfoptimize/
-    │   ├── core/           CIDR 解析、无偏抽样、结果模型与排序
-    │   ├── net/            Prober（自定义 Dns + EventListener 计时）、ScanEngine、RangeFetcher
-    │   ├── data/           Settings（DataStore）、HistoryStore（JSON 原子写 + 聚合）
+    │   ├── core/           CIDR 解析、无偏抽样、结果模型与排序、/24 段逻辑
+    │   ├── net/            Prober（Listener 计时）、ScanEngine、RangeFetcher、DnsSeed
+    │   ├── data/           Settings（DataStore）、HistoryStore、SegmentStore
     │   ├── export/         CSV / Clash hosts
-    │   └── ui/             Compose 界面与 ViewModel
-    └── app/src/test/       纯 JVM 单测（无需设备）
+    │   └── ui/             Compose 界面与 ViewModel（扫描 / 历史 / 段）
+    └── app/src/test/       21 个纯 JVM 单测（无需设备）
 ```
 
 ## 注意
 
 - **结果只对测量时的网络出口有效。** 手机用蜂窝网络测出的结果，填到家里路由器上是错的。
-- 候选 IP 的有效率约 34%，测出几百个可用 IP 属正常。
+- 候选 IP 的有效率随线路波动较大，手机 Wi-Fi 实测 16%–40%，测出几百个可用 IP 属正常。
 - 排序把不可用 IP 放在末尾并标注失败原因（超时 / 拒绝 / TLS 失败）。
 - 请遵守所在地区的法律法规与网络服务商条款。
 
