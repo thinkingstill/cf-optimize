@@ -151,7 +151,8 @@ private fun AppRoot() {
                         onCancel = { scanVm.cancel() },
                         onCopy = handleCopy,
                         onDismissMessage = { scanVm.dismissMessages() },
-                        onResetSegments = { scanVm.resetSegmentMemory() }
+                        onResetSegments = { scanVm.resetSegmentMemory() },
+                        onConfigChange = { scanVm.applyConfig(it) }
                     )
                 } else if (tab == 1) {
                     HistoryScreen(

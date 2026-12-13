@@ -417,7 +417,7 @@ fun ConfigCard(state: ScanViewModel.UiState, onEdit: () -> Unit) {
 fun ParamSheet(
     config: ScanConfig,
     networkType: String,
-    onDismiss: () -> Unit,
+    onDismiss: (ScanConfig) -> Unit,
     onStart: (String, ScanConfig) -> Unit,
     onResetSegments: () -> Unit
 ) {
@@ -436,7 +436,19 @@ fun ParamSheet(
         ?.coerceIn(ScanConfig.SAMPLE_MIN, ScanConfig.SAMPLE_MAX)
         ?: config.sample
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    // 面板内的当前值——关闭面板时按它提交，行为与点「开始优选」一致
+    fun currentConfig(): ScanConfig = config.copy(
+        domain = domain.trim().ifBlank { config.domain },
+        sample = sample,
+        repeat = repeat,
+        concurrency = concurrency.toInt(),
+        timeoutMs = (timeoutSec * 1000).toInt(),
+        focusSegments = focusSegments,
+        skipBadSegments = skipBadSegments,
+        skipThreshold = skipThreshold
+    )
+
+    ModalBottomSheet(onDismissRequest = { onDismiss(currentConfig()) }, sheetState = sheetState) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -642,18 +654,8 @@ fun ParamSheet(
             Spacer(Modifier.height(20.dp))
             Button(
                 onClick = {
-                    onStart(
-                        domain,
-                        config.copy(
-                            sample = sample,
-                            repeat = repeat,
-                            concurrency = concurrency.toInt(),
-                            timeoutMs = (timeoutSec * 1000).toInt(),
-                            focusSegments = focusSegments,
-                            skipBadSegments = skipBadSegments,
-                            skipThreshold = skipThreshold
-                        )
-                    )
+                    val cfg = currentConfig()
+                    onStart(cfg.domain, cfg)
                 },
                 enabled = domain.isNotBlank(),
                 modifier = Modifier

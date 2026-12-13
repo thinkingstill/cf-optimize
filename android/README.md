@@ -26,7 +26,7 @@ cd android
 ## 安装
 
 ```bash
-adb install -r app/build/outputs/apk/debug/CF优选-v0.3.2-debug.apk
+adb install -r app/build/outputs/apk/debug/CF优选-v0.3.3-debug.apk
 ```
 
 > ColorOS / OxygenOS 会在安装前弹出"应用解析"安全检测，且**锁屏状态下会直接失败**
@@ -56,7 +56,8 @@ adb install -r app/build/outputs/apk/debug/CF优选-v0.3.2-debug.apk
 | 跳过历史劣质段 | 开 | 跳过已知受限/空段，省时间 |
 | 受限判定阈值 | 2 | 连续 N 次 403 且从未成功即判该 /24 受限，范围 1–5 |
 
-参数只在**点击「开始优选」时**写入本地配置，修改后不扫描不会生效。
+参数在**关闭参数面板时**即写入本地配置，参数卡与「段」页的判定口径随之更新；
+「开始优选」使用面板里的当前值，不必先关面板再重开。
 
 ## 与脚本的差异
 

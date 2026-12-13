@@ -138,6 +138,16 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(config = config) }
     }
 
+    /**
+     * 参数面板关闭时提交：立即更新界面上的参数卡并落盘。
+     * 这样改完阈值/聚焦段数后不必先跑一次扫描，「段」页的判定口径也会同步。
+     */
+    fun applyConfig(config: ScanConfig) {
+        if (config == _state.value.config) return
+        _state.update { it.copy(config = config) }
+        viewModelScope.launch { settings.save(config) }
+    }
+
     fun refreshNetwork() {
         _state.update { it.copy(networkType = Net.type(getApplication())) }
     }

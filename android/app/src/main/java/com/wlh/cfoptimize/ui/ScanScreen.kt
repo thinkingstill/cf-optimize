@@ -60,7 +60,8 @@ fun ScanScreen(
     onCancel: () -> Unit,
     onCopy: (String) -> Unit,
     onDismissMessage: () -> Unit,
-    onResetSegments: () -> Unit
+    onResetSegments: () -> Unit,
+    onConfigChange: (ScanConfig) -> Unit
 ) {
     var showSheet by remember { mutableStateOf(false) }
     var sortMode by rememberSaveable { mutableStateOf(SortMode.TLS) }
@@ -153,7 +154,10 @@ fun ScanScreen(
         ParamSheet(
             config = state.config,
             networkType = state.networkType,
-            onDismiss = { showSheet = false },
+            onDismiss = { cfg ->
+                showSheet = false
+                onConfigChange(cfg)
+            },
             onStart = { domain, cfg ->
                 showSheet = false
                 onStart(domain, cfg)
